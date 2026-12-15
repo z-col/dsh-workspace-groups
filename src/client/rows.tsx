@@ -10,22 +10,23 @@
  */
 import { useState, type DragEvent } from 'react'
 import {
-  IconArchiveOutline20,
-  IconBranchOutline16,
-  IconEditOutline16,
-  IconEllipsisOutline16,
-  IconFolderClose16,
-  IconFolderOpen16,
-  IconFolderOpenOutline16,
-  IconPlusOutline16,
-  IconProjectAddOutline16,
-  IconTriangleRightFill14,
-  IconTrashOutline16,
+  IconArchiveOutlineRegular,
+  IconBranchOutlineRegular,
+  IconCloseFillRegular,
+  IconEditOutlineRegular,
+  IconEllipsisOutlineRegular,
+  IconFolderCloseRegular,
+  IconFolderOpenOutlineRegular,
+  IconFolderOpenRegular,
+  IconPlusOutlineRegular,
+  IconProjectAddOutlineRegular,
+  IconTriangleRightFillRegular,
+  IconTrashOutlineRegular,
   Menu,
   StateDot,
   type StateDotState,
-} from '@deepseek-ai/dsh-client-ui-primitives'
-import type { TranslateNS } from '@deepseek-ai/dsh-client-ui-slots'
+} from '@deepseek-ai/dsh-client-ui-primitives/client'
+import type { TranslateNS } from '@deepseek-ai/dsh-client-ui-slots/client'
 import type { WorkspaceGroupsKey } from './locales.ts'
 import type { CategoryNode, SessionNode, WorkspaceGroupNode } from './tree.ts'
 
@@ -122,10 +123,10 @@ export function CategoryRow({ node, t, onToggle, onRename, onDelete, dropActive 
       onDrop={onRowDrop}
     >
       <span className={`wgChevron${node.expanded ? ' wgChevronOpen' : ''}`}>
-        <IconTriangleRightFill14 />
+        <IconTriangleRightFillRegular size={14} />
       </span>
       <span className="wgCategoryIcon" data-wg-row-icon="group">
-        {node.expanded ? <IconFolderOpen16 /> : <IconFolderClose16 />}
+        {node.expanded ? <IconFolderOpenRegular size={16} /> : <IconFolderCloseRegular size={16} />}
       </span>
       <span className="wgCategoryLabel">{node.label}</span>
       <span className="wgCategoryCount">{count}</span>
@@ -135,8 +136,8 @@ export function CategoryRow({ node, t, onToggle, onRename, onDelete, dropActive 
             open={menuOpen}
             onClose={() => { setMenuOpen(false) }}
             items={[
-              { id: 'rename', label: t('group.rename'), icon: <IconEditOutline16 /> },
-              { id: 'delete', label: t('group.delete'), icon: <IconTrashOutline16 />, danger: true },
+              { id: 'rename', label: t('group.rename'), icon: <IconEditOutlineRegular size={16} /> },
+              { id: 'delete', label: t('group.delete'), icon: <IconTrashOutlineRegular size={16} />, danger: true },
             ]}
             onSelect={(id) => {
               setMenuOpen(false)
@@ -153,7 +154,7 @@ export function CategoryRow({ node, t, onToggle, onRename, onDelete, dropActive 
                 aria-label={`${t('group.rename')} ${node.label}`}
                 onClick={(e) => { e.stopPropagation(); setMenuOpen(v => !v) }}
               >
-                <IconEllipsisOutline16 />
+                <IconEllipsisOutlineRegular size={16} />
               </button>
             )}
           />
@@ -182,10 +183,10 @@ export function WorkspaceRow({ node, t, onToggle, onNewSession, onRename, onDele
   const [menuOpen, setMenuOpen] = useState(false)
   const menuItems = [
     ...(canMoveOut && onMoveOut !== undefined
-      ? [{ id: 'moveOut', label: t('workspace.moveOutOfGroup'), icon: <IconFolderOpenOutline16 size={16} /> }]
+      ? [{ id: 'moveOut', label: t('workspace.moveOutOfGroup'), icon: <IconFolderOpenOutlineRegular size={16} /> }]
       : []),
-    { id: 'rename', label: t('workspace.rename'), icon: <IconEditOutline16 /> },
-    { id: 'delete', label: t('workspace.delete'), icon: <IconTrashOutline16 />, danger: true },
+    { id: 'rename', label: t('workspace.rename'), icon: <IconEditOutlineRegular size={16} /> },
+    { id: 'delete', label: t('workspace.delete'), icon: <IconTrashOutlineRegular size={16} />, danger: true },
   ]
   const onDragStart = (event: DragEvent): void => {
     event.dataTransfer.setData(DND_WORKSPACE_TYPE, node.workspaceId)
@@ -206,12 +207,12 @@ export function WorkspaceRow({ node, t, onToggle, onNewSession, onRename, onDele
       onDrop={onRowDrop}
     >
       <span className={`wgChevron${node.expanded ? ' wgChevronOpen' : ''}`}>
-        <IconTriangleRightFill14 />
+        <IconTriangleRightFillRegular size={14} />
       </span>
       <span className="wgCategoryIcon" data-wg-row-icon="project">
         {/* Project rows use the project glyph (same as the official workspace
             browser) so groups (folder glyph) and projects stay distinguishable. */}
-        <IconProjectAddOutline16 />
+        <IconProjectAddOutlineRegular size={16} />
       </span>
       <span className="wgProjectLabel" title={node.path}>{node.label}</span>
       <span className="wgRowActions">
@@ -235,7 +236,7 @@ export function WorkspaceRow({ node, t, onToggle, onNewSession, onRename, onDele
               aria-label={`${t('workspace.rename')} ${node.label}`}
               onClick={(e) => { e.stopPropagation(); setMenuOpen(v => !v) }}
             >
-              <IconEllipsisOutline16 />
+              <IconEllipsisOutlineRegular size={16} />
             </button>
           )}
         />
@@ -246,7 +247,7 @@ export function WorkspaceRow({ node, t, onToggle, onNewSession, onRename, onDele
           aria-label={`${t('session.new')} ${node.label}`}
           onClick={(e) => { e.stopPropagation(); onNewSession() }}
         >
-          <IconPlusOutline16 />
+          <IconPlusOutlineRegular size={16} />
         </button>
       </span>
     </div>
@@ -268,9 +269,9 @@ export function SessionRow({ node, currentId, now, t, onOpen, onRename, onFork, 
   const [menuOpen, setMenuOpen] = useState(false)
   const showStatus = true
   const menuItems = [
-    { id: 'rename', label: t('session.rename'), icon: <IconEditOutline16 /> },
-    { id: 'fork', label: t('session.fork'), icon: <IconBranchOutline16 /> },
-    { id: 'archive', label: t('session.archive'), icon: <IconArchiveOutline20 size={16} /> },
+    { id: 'rename', label: t('session.rename'), icon: <IconEditOutlineRegular size={16} /> },
+    { id: 'fork', label: t('session.fork'), icon: <IconBranchOutlineRegular size={16} /> },
+    { id: 'archive', label: t('session.archive'), icon: <IconArchiveOutlineRegular size={16} /> },
   ]
   return (
     <div
@@ -308,7 +309,7 @@ export function SessionRow({ node, currentId, now, t, onOpen, onRename, onFork, 
                 aria-label={`${t('session.rename')} ${node.title}`}
                 onClick={(e) => { e.stopPropagation(); setMenuOpen(v => !v) }}
               >
-                <IconEllipsisOutline16 />
+                <IconEllipsisOutlineRegular size={16} />
               </button>
             )}
           />

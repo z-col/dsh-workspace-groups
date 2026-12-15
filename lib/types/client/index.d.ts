@@ -11,11 +11,11 @@
  * - This entry deliberately declares NO child slots: the official entry
  *   already declared `sidebar.workspaces.directoryFlow` (a second declaration
  *   of an occupied child key throws). Add Workspace is therefore self-
- *   contained — `ctx.workspaces.pickDirectory()` + `create()`, no hole.
+ *   contained — `ctx.uiWorkspace.pickDirectory()` + `create()`, no hole.
  */
-import type { ClientContext } from '@deepseek-ai/dsh-client-runtime/client';
+import type { Context } from '@deepseek-ai/cordis';
 import { type WorkspaceGroupsKey } from './locales.ts';
-declare module '@deepseek-ai/dsh-client-ui-slots' {
+declare module '@deepseek-ai/dsh-client-ui-slots/client' {
     interface LocaleNamespaceMap {
         /** The workspace-groups browsing region copy. */
         workspaceGroups: WorkspaceGroupsKey;
@@ -29,4 +29,4 @@ export declare const inject: string[];
  * framework's global hooks.
  * @param ctx - client root context.
  */
-export declare function apply(ctx: ClientContext): void;
+export declare function apply(ctx: Context): void;

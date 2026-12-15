@@ -4,8 +4,21 @@
  * scans. Session visibility rules mirror the official ui-workspace tree
  * (blank rows only when current, archived excluded, subagent rows excluded).
  */
-import { type PendingInteractionStatus, type SessionId, type SessionListState, type SessionSearchResultItem, type WorkspaceId, type WorkspaceView } from '@deepseek-ai/dsh-client-runtime/client';
+import type { SessionListState, SessionSearchResultItem } from '@deepseek-ai/dsh-api-session-controller/client';
+import type { WorkspaceId, WorkspaceView } from '@deepseek-ai/dsh-api-workspace-controller/client';
+import type { SessionId } from '@deepseek-ai/dsh-session/types';
+import type { SessionStatusSnapshot } from '@deepseek-ai/dsh-client-ui-session-status/client';
 import { type GroupsConfig, type ManualGroups } from '../core/types.ts';
+/** Live per-session status table (running / pending interaction / unread completion). */
+export type SessionStatuses = SessionStatusSnapshot;
+/** Pending interaction kinds the tree renders on session rows (mirrors ui-workspace). */
+export type PendingInteractionStatus = 'approval' | 'plan-review' | 'question';
+/**
+ * The session row the main view holds: the member the Controller retains for
+ * the main view, walked up through subagent/side lineage to its ordinary
+ * ancestor (0.3 moved `current` off the list snapshot; retention marks it).
+ */
+export declare function currentSessionId(list: SessionListState): SessionId | undefined;
 /** One top-level session row inside a workspace folder. */
 export interface SessionNode {
     id: SessionId;
@@ -68,6 +81,7 @@ export declare function workspaceLabel(cwd: string | undefined): string;
  * @param list - sessions list snapshot (`current` feeds containsCurrent).
  * @param workspaces - real workspaces in stable Host order.
  * @param archivedSessionIds - registry-global archive set.
+ * @param statuses - live per-session status table (running / pending / unread completion).
  * @param config - sidecar grouping config (rule categories).
  * @param view - local expansion arrays.
  * @param manual - runtime overlay (manual groups + overrides). A workspace's
@@ -76,7 +90,7 @@ export declare function workspaceLabel(cwd: string | undefined): string;
  * manual-only ones, uncategorized last). Manual groups render even while
  * empty; empty rule buckets stay hidden.
  */
-export declare function deriveGroups(list: SessionListState, workspaces: readonly WorkspaceView[], archivedSessionIds: readonly SessionId[], config: GroupsConfig, view: GroupsTreeView, manual: ManualGroups): CategoryNode[];
+export declare function deriveGroups(list: SessionListState, workspaces: readonly WorkspaceView[], archivedSessionIds: readonly SessionId[], statuses: SessionStatuses, config: GroupsConfig, view: GroupsTreeView, manual: ManualGroups): CategoryNode[];
 /**
  * Top-level (ungrouped) workspace rows: workspaces resolving to no category
  * (no manual override and no matching rule, or a forced `null` override).
@@ -84,7 +98,7 @@ export declare function deriveGroups(list: SessionListState, workspaces: readonl
  * folder), in manual top-level order (`workspaceOrder[TOP_LEVEL_ORDER_KEY]`),
  * falling back to host registration order.
  */
-export declare function deriveTopLevel(list: SessionListState, workspaces: readonly WorkspaceView[], archivedSessionIds: readonly SessionId[], config: GroupsConfig, view: GroupsTreeView, manual: ManualGroups): WorkspaceGroupNode[];
+export declare function deriveTopLevel(list: SessionListState, workspaces: readonly WorkspaceView[], archivedSessionIds: readonly SessionId[], statuses: SessionStatuses, config: GroupsConfig, view: GroupsTreeView, manual: ManualGroups): WorkspaceGroupNode[];
 /** Bounded set of matched sessions plus content snippets (feeds the search tree). */
 export interface SearchMatchSet {
     /** Session ids that matched (local metadata hits + Host content hits). */
@@ -122,9 +136,10 @@ export interface SearchTree {
  * @param config - sidecar grouping config.
  * @param matchedIds - set of session ids that matched the query.
  * @param archivedSessionIds - registry-global archive set.
+ * @param statuses - live per-session status table (running / pending / unread completion).
  * @param manual - runtime overlay (manual groups + overrides).
  * @param snippetsBySession - optional content-match snippets keyed by session id.
  * @returns group folders in render order plus top-level matched workspaces,
  * pruned to matched branches only.
  */
-export declare function deriveSearchGroups(list: SessionListState, workspaces: readonly WorkspaceView[], config: GroupsConfig, matchedIds: ReadonlySet<SessionId>, archivedSessionIds: readonly SessionId[], manual: ManualGroups, snippetsBySession?: ReadonlyMap<SessionId, string>): SearchTree;
+export declare function deriveSearchGroups(list: SessionListState, workspaces: readonly WorkspaceView[], config: GroupsConfig, matchedIds: ReadonlySet<SessionId>, archivedSessionIds: readonly SessionId[], statuses: SessionStatuses, manual: ManualGroups, snippetsBySession?: ReadonlyMap<SessionId, string>): SearchTree;

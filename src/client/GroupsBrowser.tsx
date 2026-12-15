@@ -17,14 +17,16 @@
 import { useEffect, useMemo, useRef, useState, type DragEvent } from 'react'
 import {
   Button,
-  IconCloseFill14,
-  IconFolderOpenOutline16,
-  IconProjectAddOutline16,
-  IconSearchOutline16,
+  IconCloseFillRegular,
+  IconFolderOpenOutlineRegular,
+  IconProjectAddOutlineRegular,
+  IconSearchOutlineRegular,
   Modal,
   Tooltip,
-} from '@deepseek-ai/dsh-client-ui-primitives'
-import type { SessionId, SessionListState, SessionSearchResultItem, WorkspaceId, WorkspaceView } from '@deepseek-ai/dsh-client-runtime/client'
+} from '@deepseek-ai/dsh-client-ui-primitives/client'
+import type { SessionId } from '@deepseek-ai/dsh-session/types'
+import type { SessionListState, SessionSearchResultItem } from '@deepseek-ai/dsh-api-session-controller/client'
+import type { WorkspaceId, WorkspaceView } from '@deepseek-ai/dsh-api-workspace-controller/client'
 import {
   displayCategoryKeys,
   moveAfter,
@@ -35,7 +37,7 @@ import {
 } from '../core/matcher.ts'
 import { TOP_LEVEL_ORDER_KEY, UNCATEGORIZED_LABEL, type GroupsConfig, type ManualGroups } from '../core/types.ts'
 import type { GroupsBrowserProps } from './contract.ts'
-import { deriveGroups, deriveSearchGroups, deriveSearchMatches, deriveTopLevel, UNCATEGORIZED_KEY, type CategoryNode, type WorkspaceGroupNode } from './tree.ts'
+import { currentSessionId, deriveGroups, deriveSearchGroups, deriveSearchMatches, deriveTopLevel, UNCATEGORIZED_KEY, type CategoryNode, type SessionStatuses, type WorkspaceGroupNode } from './tree.ts'
 import { CategoryRow, DND_CATEGORY_TYPE, DND_WORKSPACE_TYPE, hasPluginDragType, SessionRow, WorkspaceRow } from './rows.tsx'
 import css from './styles.css?inline'
 
@@ -146,6 +148,7 @@ export function GroupsBrowser({
   wide,
   expandSidebar,
   useSessions,
+  useSessionStatus,
   useWorkspaces,
   useStore,
   actions,
@@ -199,10 +202,11 @@ export function GroupsBrowser({
   const workspaceExpansion = useStore(s => s.workspaceExpansion)
 
   const list = useSessions(s => s)
-  const current = list.current
+  const statuses = useSessionStatus(s => s)
+  const current = currentSessionId(list)
   const currentWorkspaceKey = current === undefined
     ? undefined
-    : (workspaces.find(w => w.sessionIds.includes(current as SessionId))?.workspaceId as string | undefined)
+    : (workspaces.find(w => w.sessionIds.includes(current))?.workspaceId as string | undefined)
 
   // Auto-expand the category + workspace containing the current session, but
   // ONLY when the user has never touched that key (`Object.hasOwn`): a
@@ -286,19 +290,19 @@ export function GroupsBrowser({
   // drags only) and which level's rows fold.
   const [dragging, setDragging] = useState<DragLevel>(null)
   const groups = useMemo(
-    () => deriveGroups(list, workspaces, archivedSessionIds, config, {
+    () => deriveGroups(list, workspaces, archivedSessionIds, statuses, config, {
       expandedCategories,
       expandedWorkspaces,
     }, manual),
-    [list, workspaces, archivedSessionIds, config, manual, expandedCategories, expandedWorkspaces],
+    [list, statuses, workspaces, archivedSessionIds, config, manual, expandedCategories, expandedWorkspaces],
   )
   // Top-level (ungrouped) workspace rows, rendered after the group folders.
   const topLevel = useMemo(
-    () => deriveTopLevel(list, workspaces, archivedSessionIds, config, {
+    () => deriveTopLevel(list, workspaces, archivedSessionIds, statuses, config, {
       expandedCategories,
       expandedWorkspaces,
     }, manual),
-    [list, workspaces, archivedSessionIds, config, manual, expandedCategories, expandedWorkspaces],
+    [list, statuses, workspaces, archivedSessionIds, config, manual, expandedCategories, expandedWorkspaces],
   )
   // While dragging a project, an empty top-level area must still show a landing
   // line — otherwise a project can never be dragged OUT of a group when every
@@ -765,7 +769,7 @@ export function GroupsBrowser({
               aria-label={t('search')}
               onClick={() => { setSearchExpanded(true) }}
             >
-              <IconSearchOutline16 size={searchExpanded ? 11 : 14} />
+              <IconSearchOutlineRegular size={searchExpanded ? 11 : 14} />
             </button>
             {searchExpanded && (
               <input
@@ -795,7 +799,7 @@ export function GroupsBrowser({
                   setSearchExpanded(false)
                 }}
               >
-                <IconCloseFill14 />
+                <IconCloseFillRegular size={14} />
               </button>
             )}
           </div>
@@ -811,7 +815,7 @@ export function GroupsBrowser({
               setGroupDialog({ mode: 'create' })
             }}
           >
-            <IconFolderOpenOutline16 size={wide ? 16 : 18} />
+            <IconFolderOpenOutlineRegular size={wide ? 16 : 18} />
           </button>
         </Tooltip>
         <Tooltip label={t('workspace.add')} side="bottom" delayMs={500}>
@@ -822,7 +826,7 @@ export function GroupsBrowser({
             disabled={adding}
             onClick={addWorkspace}
           >
-            <IconProjectAddOutline16 size={wide ? 16 : 18} />
+            <IconProjectAddOutlineRegular size={wide ? 16 : 18} />
           </button>
         </Tooltip>
       </div>
@@ -836,7 +840,7 @@ export function GroupsBrowser({
               aria-label={t('search')}
               onClick={() => { setSearchExpanded(true); expandSidebar() }}
             >
-              <IconSearchOutline16 size={18} />
+              <IconSearchOutlineRegular size={18} />
             </button>
           </Tooltip>
         </div>
@@ -852,6 +856,7 @@ export function GroupsBrowser({
         {wide && normalizedQuery !== '' ? (
           <SearchBody
             list={list}
+            statuses={statuses}
             workspaces={workspaces}
             config={config}
             archivedSessionIds={archivedSessionIds}
@@ -1283,8 +1288,9 @@ function TopLevelSection({ topLevel, current, now, t, dragging, dragIndicator, t
  * 分类文件夹 → 项目文件夹 → 命中会话行. Reuses the same row components as
  * the idle tree, so search keeps the same folder hierarchy the user is used to.
  */
-function SearchBody({ list, workspaces, config, archivedSessionIds, query, remote, resultLimit, current, now, open, manual, t }: {
+function SearchBody({ list, statuses, workspaces, config, archivedSessionIds, query, remote, resultLimit, current, now, open, manual, t }: {
   list: SessionListState
+  statuses: SessionStatuses
   workspaces: readonly WorkspaceView[]
   config: GroupsConfig
   archivedSessionIds: readonly SessionId[]
@@ -1303,8 +1309,8 @@ function SearchBody({ list, workspaces, config, archivedSessionIds, query, remot
     [list, workspaces, config, query, archivedSessionIds, currentRemote, resultLimit],
   )
   const searchTree = useMemo(
-    () => deriveSearchGroups(list, workspaces, config, matches.matchedIds, archivedSessionIds, manual, matches.snippetsBySession),
-    [list, workspaces, config, matches, archivedSessionIds, manual],
+    () => deriveSearchGroups(list, workspaces, config, matches.matchedIds, archivedSessionIds, statuses, manual, matches.snippetsBySession),
+    [list, workspaces, config, matches, archivedSessionIds, statuses, manual],
   )
   const groups = searchTree.categories
   const searchTopLevel = searchTree.topLevel

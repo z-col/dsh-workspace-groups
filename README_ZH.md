@@ -5,7 +5,7 @@
 # dsh-workspace-groups
 
 ![License: MIT](https://img.shields.io/badge/license-MIT-blue.svg)
-![DSH](https://img.shields.io/badge/DSH-0.1.1--rc.2-purple.svg)
+![DSH](https://img.shields.io/badge/DSH-0.3.0--rc.2-purple.svg)
 <img src="https://img.shields.io/badge/DeepSeek%20Harness-plugin-202724" alt="DeepSeek Harness plugin">
 
 > **DeepSeek Harness（DSH）Web 客户端插件：完整的工作区分组管理工具。**
@@ -224,8 +224,8 @@ node scripts/verify-groups.mjs   # 真机 CDP 验证（host 已重启时；自�
 - `lib/index.js` —— host 半（ESM；读取 sidecar + `/workspace-groups/config` 路由，
   js-yaml 已内联，无运行时依赖）
 - `lib/client.js` —— browser 半（`window.__ModuleLoader__.load({id, factory})`；
-  仅 require 平台 seed：react / react/jsx-runtime / @deepseek-ai/dsh-client-runtime/client /
-  @deepseek-ai/dsh-client-ui-primitives；跨插件值 import 在构建期被 purity 门拒绝）
+  仅 require 平台 seed：react / react/jsx-runtime / @deepseek-ai/dsh-client-store /
+  @deepseek-ai/dsh-client-ui-primitives/client；跨插件值 import 在构建期被 purity 门拒绝）
 - `lib/types/**` —— 声明文件
 
 > 发布策略说明：`lib/` 构建产物随仓库提交（无 `prepare` 脚本），因此

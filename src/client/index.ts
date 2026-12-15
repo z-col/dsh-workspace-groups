@@ -11,18 +11,23 @@
  * - This entry deliberately declares NO child slots: the official entry
  *   already declared `sidebar.workspaces.directoryFlow` (a second declaration
  *   of an occupied child key throws). Add Workspace is therefore self-
- *   contained — `ctx.workspaces.pickDirectory()` + `create()`, no hole.
+ *   contained — `ctx.uiWorkspace.pickDirectory()` + `create()`, no hole.
  */
-import type { ClientContext } from '@deepseek-ai/dsh-client-runtime/client'
-import type { ConnectionHandle } from '@deepseek-ai/dsh-client-connection/client'
-// Type-only: pulls the locale plugin's Context merge (ctx.locale).
+import type { Context } from '@deepseek-ai/cordis'
+import type { SessionId } from '@deepseek-ai/dsh-session/types'
+// Type-only: pull the Context service merges the browser half drives
+// (ctx.slots, ctx.sessions, ctx.workspaces, ctx.locale, ctx.uiWorkspace).
+import type {} from '@deepseek-ai/dsh-api-session-controller/client'
+import type {} from '@deepseek-ai/dsh-api-workspace-controller/client'
 import type {} from '@deepseek-ai/dsh-client-locale/client'
+import type {} from '@deepseek-ai/dsh-client-ui-renderer/client'
+import type {} from '@deepseek-ai/dsh-client-ui-workspace/client'
 import type { GroupsBrowserInjected } from './contract.ts'
 import { createGroupsViewStore } from './stores.ts'
 import { GroupsBrowser } from './GroupsBrowser.tsx'
 import { en, zh, type WorkspaceGroupsKey } from './locales.ts'
 
-declare module '@deepseek-ai/dsh-client-ui-slots' {
+declare module '@deepseek-ai/dsh-client-ui-slots/client' {
   interface LocaleNamespaceMap {
     /** The workspace-groups browsing region copy. */
     workspaceGroups: WorkspaceGroupsKey
@@ -33,7 +38,15 @@ declare module '@deepseek-ai/dsh-client-ui-slots' {
 const NS = 'workspaceGroups'
 
 /** Required services (cordis fiber inject). */
-export const inject = ['slots', 'sessions', 'workspaces', 'locale', 'connection']
+export const inject = [
+  'slots', 'sessions', 'workspaces', 'locale',
+  // New Session open/start, fork-at-turn, and the Host directory picker ride
+  // ui-workspace's cross-Controller capability (0.3 moved them off the
+  // workspaces Controller).
+  'uiWorkspace',
+  // Row dots read the session status table (0.3 moved it to ui-session-status).
+  'uiSession', 'uiSession.sessionStatus',
+]
 
 /**
  * Register the grouped browser once the sidebar slot declaration is on the
@@ -41,7 +54,7 @@ export const inject = ['slots', 'sessions', 'workspaces', 'locale', 'connection'
  * framework's global hooks.
  * @param ctx - client root context.
  */
-export function apply(ctx: ClientContext): void {
+export function apply(ctx: Context): void {
   ctx.effect(() => ctx.locale.register(NS, { zh, en }), 'dsh-workspace-groups: dictionaries')
 
   const searchSessions: GroupsBrowserInjected['searchSessions'] = async (query, signal) => {
@@ -51,8 +64,8 @@ export function apply(ctx: ClientContext): void {
   }
 
   const browserInjected = (): GroupsBrowserInjected => ({
-    startSession: (workspaceId) => { ctx.workspaces.startSession(workspaceId) },
-    open: (sessionId) => { ctx.sessions.open(sessionId) },
+    startSession: (workspaceId) => { ctx.uiWorkspace.startSession(workspaceId) },
+    open: (sessionId: SessionId) => { ctx.uiWorkspace.openSession(sessionId) },
     searchSessions,
     searchResultLimit: ctx.sessions.searchResultLimit,
     renameSession: async (sessionId, title) => {
@@ -63,7 +76,7 @@ export function apply(ctx: ClientContext): void {
     },
     forkSession: (sessionId) => {
       ctx.sessions.fork({ sessionId, increaseTitle: true })
-        .then((childId) => { ctx.sessions.open(childId) })
+        .then((childId) => { ctx.uiWorkspace.openSession(childId) })
         .catch(() => {})
     },
     renameWorkspace: async (workspaceId, title) => { await ctx.workspaces.rename(workspaceId, title) },
@@ -76,10 +89,7 @@ export function apply(ctx: ClientContext): void {
       await ctx.workspaces.insertSessionBefore(workspaceId, sessionId, beforeSessionId)
     },
     createWorkspace: input => ctx.workspaces.create(input),
-    pickDirectory: () => ctx.workspaces.pickDirectory(),
-    hooks: {
-      hostDescription: (ctx.get('connection') as ConnectionHandle).hostDescription,
-    },
+    pickDirectory: () => ctx.uiWorkspace.pickDirectory(),
   })
 
   // priority: -1 — lower than the official browser's default 0, so the
