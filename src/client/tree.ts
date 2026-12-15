@@ -4,19 +4,62 @@
  * scans. Session visibility rules mirror the official ui-workspace tree
  * (blank rows only when current, archived excluded, subagent rows excluded).
  */
-import {
-  indexSubagentDescendants,
-  type PendingInteractionStatus,
-  type SessionId,
-  type SessionListState,
-  type SessionSearchResultItem,
-  type SessionSummary,
-  type SubagentDescendantSummary,
-  type WorkspaceId,
-  type WorkspaceView,
-} from '@deepseek-ai/dsh-client-runtime/client'
+import type {
+  SessionListState,
+  SessionSearchResultItem,
+  SessionSummary,
+} from '@deepseek-ai/dsh-api-session-controller/client'
+import type {
+  WorkspaceId,
+  WorkspaceView,
+} from '@deepseek-ai/dsh-api-workspace-controller/client'
+import type { SessionId } from '@deepseek-ai/dsh-session/types'
+import type { SessionStatusSnapshot } from '@deepseek-ai/dsh-client-ui-session-status/client'
 import { effectiveCategories, orderedWorkspaceIds, resolveCategory } from '../core/matcher.ts'
 import { TOP_LEVEL_ORDER_KEY, UNCATEGORIZED_LABEL, type GroupsConfig, type ManualGroups } from '../core/types.ts'
+
+/** Live per-session status table (running / pending interaction / unread completion). */
+export type SessionStatuses = SessionStatusSnapshot
+
+/** Pending interaction kinds the tree renders on session rows (mirrors ui-workspace). */
+export type PendingInteractionStatus = 'approval' | 'plan-review' | 'question'
+
+/**
+ * The session row the main view holds: the member the Controller retains for
+ * the main view, walked up through subagent/side lineage to its ordinary
+ * ancestor (0.3 moved `current` off the list snapshot; retention marks it).
+ */
+export function currentSessionId(list: SessionListState): SessionId | undefined {
+  let session = Object.values(list.byId).find(row => (row.retainedBy?.mainView ?? 0) > 0)
+  const seen = new Set<SessionId>()
+  while ((session?.origin === 'subagent' || session?.origin === 'side') && session.parentId !== undefined && !seen.has(session.id)) {
+    seen.add(session.id)
+    const parent: SessionSummary | undefined = list.byId[session.parentId]
+    if (parent === undefined) break
+    session = parent
+  }
+  return session?.id
+}
+
+/** Keep navigation presentation independent from domain-owned interaction objects. */
+function visiblePendingKind(kind: string | undefined): PendingInteractionStatus | undefined {
+  switch (kind) {
+    case 'approval':
+    case 'plan-review':
+    case 'question':
+      return kind
+    default:
+      return undefined
+  }
+}
+
+/** Running descendants of one session (subagent catalog projection + status table). */
+function runningChildCount(list: SessionListState, parentId: SessionId, statuses: SessionStatuses): number {
+  return list.projectionsBySession[parentId]?.values.subagentCatalog?.reduce(
+    (count, child) => count + ((statuses.get(child.id)?.running ?? list.byId[child.id]?.running) === true ? 1 : 0),
+    0,
+  ) ?? 0
+}
 
 /** One top-level session row inside a workspace folder. */
 export interface SessionNode {
@@ -99,17 +142,20 @@ function sessionTitle(session: SessionSummary): string {
 
 function sessionNode(
   s: SessionSummary,
-  descendants: ReadonlyMap<SessionId, SubagentDescendantSummary>,
+  list: SessionListState,
+  statuses: SessionStatuses,
 ): SessionNode {
+  const status = statuses.get(s.id)
+  const pendingInteraction = visiblePendingKind(status?.pendingInteraction?.kind)
   return {
     id: s.id,
     title: sessionTitle(s),
     blank: s.blank,
-    running: s.running,
-    runningSubagentCount: descendants.get(s.id)?.runningCount ?? 0,
-    completed: s.completed === true,
+    running: status?.running ?? s.running,
+    runningSubagentCount: runningChildCount(list, s.id, statuses),
+    completed: status?.completionUnread === true,
     updatedAt: s.updatedAt,
-    ...(s.pendingInteraction === undefined ? {} : { pendingInteraction: s.pendingInteraction }),
+    ...(pendingInteraction === undefined ? {} : { pendingInteraction }),
   }
 }
 
@@ -118,14 +164,14 @@ function workspaceSessions(
   list: SessionListState,
   workspace: WorkspaceView,
   archived: ReadonlySet<SessionId>,
-  descendants: ReadonlyMap<SessionId, SubagentDescendantSummary>,
+  statuses: SessionStatuses,
 ): SessionNode[] {
   const nodes: SessionNode[] = []
   for (const id of workspace.sessionIds) {
     const summary = list.byId[id]
     if (summary === undefined) continue // account may lead the list pull; appears when the summary lands
-    if (!sessionVisible(summary, list.current, archived)) continue
-    nodes.push(sessionNode(summary, descendants))
+    if (!sessionVisible(summary, currentSessionId(list), archived)) continue
+    nodes.push(sessionNode(summary, list, statuses))
   }
   return nodes
 }
@@ -135,6 +181,7 @@ function workspaceSessions(
  * @param list - sessions list snapshot (`current` feeds containsCurrent).
  * @param workspaces - real workspaces in stable Host order.
  * @param archivedSessionIds - registry-global archive set.
+ * @param statuses - live per-session status table (running / pending / unread completion).
  * @param config - sidecar grouping config (rule categories).
  * @param view - local expansion arrays.
  * @param manual - runtime overlay (manual groups + overrides). A workspace's
@@ -147,6 +194,7 @@ export function deriveGroups(
   list: SessionListState,
   workspaces: readonly WorkspaceView[],
   archivedSessionIds: readonly SessionId[],
+  statuses: SessionStatuses,
   config: GroupsConfig,
   view: GroupsTreeView,
   manual: ManualGroups,
@@ -154,7 +202,7 @@ export function deriveGroups(
   const archived = new Set(archivedSessionIds)
   const expandedCategories = new Set(view.expandedCategories)
   const expandedWorkspaces = new Set(view.expandedWorkspaces)
-  const descendants = indexSubagentDescendants(list.byId)
+  const current = currentSessionId(list)
 
   // Bucket workspaces by display key. Seed with every effective category so
   // manual groups render while empty. Top-level (ungrouped) workspaces are
@@ -171,9 +219,9 @@ export function deriveGroups(
   }
 
   const manualCategories = new Set(manual.categories)
-  const currentWorkspaceId = list.current === undefined
+  const currentWorkspaceId = current === undefined
     ? undefined
-    : workspaces.find(w => w.sessionIds.includes(list.current as SessionId))?.workspaceId
+    : workspaces.find(w => w.sessionIds.includes(current))?.workspaceId
 
   const nodes: CategoryNode[] = []
   // Effective categories in display order (categoryOrder applied).
@@ -188,7 +236,7 @@ export function deriveGroups(
     for (const workspaceId of ordered) {
       const workspace = bucket.find(w => w.workspaceId === workspaceId)
       if (workspace === undefined) continue
-      const sessions = workspaceSessions(list, workspace, archived, descendants)
+      const sessions = workspaceSessions(list, workspace, archived, statuses)
       const wsExpanded = expandedWorkspaces.has(workspace.workspaceId as string)
       const wsContainsCurrent = workspace.workspaceId === currentWorkspaceId
       if (wsContainsCurrent) containsCurrent = true
@@ -225,16 +273,17 @@ export function deriveTopLevel(
   list: SessionListState,
   workspaces: readonly WorkspaceView[],
   archivedSessionIds: readonly SessionId[],
+  statuses: SessionStatuses,
   config: GroupsConfig,
   view: GroupsTreeView,
   manual: ManualGroups,
 ): WorkspaceGroupNode[] {
   const archived = new Set(archivedSessionIds)
   const expandedWorkspaces = new Set(view.expandedWorkspaces)
-  const descendants = indexSubagentDescendants(list.byId)
-  const currentWorkspaceId = list.current === undefined
+  const current = currentSessionId(list)
+  const currentWorkspaceId = current === undefined
     ? undefined
-    : workspaces.find(w => w.sessionIds.includes(list.current as SessionId))?.workspaceId
+    : workspaces.find(w => w.sessionIds.includes(current))?.workspaceId
 
   const topLevelIds = workspaces
     .filter(w => resolveCategory(config, manual, w.workspaceId, w.path, w.title) === undefined)
@@ -245,7 +294,7 @@ export function deriveTopLevel(
   for (const workspaceId of ordered) {
     const workspace = workspaces.find(w => w.workspaceId === workspaceId)
     if (workspace === undefined) continue
-    const sessions = workspaceSessions(list, workspace, archived, descendants)
+    const sessions = workspaceSessions(list, workspace, archived, statuses)
     const wsExpanded = expandedWorkspaces.has(workspaceId)
     nodes.push({
       workspaceId: workspace.workspaceId,
@@ -293,7 +342,7 @@ export function deriveSearchMatches(
   const q = query.trim().toLowerCase()
   if (q === '') return { matchedIds: new Set(), snippetsBySession: new Map(), hasMore: false }
   const archived = new Set(archivedSessionIds)
-  const descendants = indexSubagentDescendants(list.byId)
+  const current = currentSessionId(list)
 
   const workspaceBySession = new Map<SessionId, WorkspaceView>()
   for (const workspace of workspaces) {
@@ -307,7 +356,7 @@ export function deriveSearchMatches(
   const local: SessionSummary[] = []
   for (const id of list.ids) {
     const summary = list.byId[id]
-    if (summary === undefined || summary.blank || !sessionVisible(summary, list.current, archived)) continue
+    if (summary === undefined || summary.blank || !sessionVisible(summary, current, archived)) continue
     if (
       sessionTitle(summary).toLowerCase().includes(q)
       || labelOf(summary).toLowerCase().includes(q)
@@ -327,7 +376,7 @@ export function deriveSearchMatches(
   for (const summary of local) include(summary)
   for (const item of content.items) {
     const summary = list.byId[item.sessionId]
-    if (summary !== undefined && !summary.blank && sessionVisible(summary, list.current, archived)) include(summary)
+    if (summary !== undefined && !summary.blank && sessionVisible(summary, current, archived)) include(summary)
   }
 
   const snippets = new Map<SessionId, string>()
@@ -363,6 +412,7 @@ export interface SearchTree {
  * @param config - sidecar grouping config.
  * @param matchedIds - set of session ids that matched the query.
  * @param archivedSessionIds - registry-global archive set.
+ * @param statuses - live per-session status table (running / pending / unread completion).
  * @param manual - runtime overlay (manual groups + overrides).
  * @param snippetsBySession - optional content-match snippets keyed by session id.
  * @returns group folders in render order plus top-level matched workspaces,
@@ -374,11 +424,12 @@ export function deriveSearchGroups(
   config: GroupsConfig,
   matchedIds: ReadonlySet<SessionId>,
   archivedSessionIds: readonly SessionId[],
+  statuses: SessionStatuses,
   manual: ManualGroups,
   snippetsBySession?: ReadonlyMap<SessionId, string>,
 ): SearchTree {
   const archived = new Set(archivedSessionIds)
-  const descendants = indexSubagentDescendants(list.byId)
+  const current = currentSessionId(list)
 
   const byCategory = new Map<string, WorkspaceGroupNode[]>()
   for (const key of effectiveCategories(config, manual).map(e => e.key)) byCategory.set(key, [])
@@ -390,8 +441,8 @@ export function deriveSearchGroups(
     for (const id of workspace.sessionIds) {
       const summary = list.byId[id]
       if (summary === undefined || !matchedIds.has(id)) continue
-      if (!sessionVisible(summary, list.current, archived)) continue
-      const node = sessionNode(summary, descendants)
+      if (!sessionVisible(summary, current, archived)) continue
+      const node = sessionNode(summary, list, statuses)
       const snippet = snippetsBySession?.get(id)
       nodes.push({
         ...node,
