@@ -5,7 +5,7 @@
 # dsh-workspace-groups
 
 ![License: MIT](https://img.shields.io/badge/license-MIT-blue.svg)
-![DSH](https://img.shields.io/badge/DSH-0.1.1--rc.2-purple.svg)
+![DSH](https://img.shields.io/badge/DSH-0.3.0--rc.2-purple.svg)
 <img src="https://img.shields.io/badge/DeepSeek%20Harness-plugin-202724" alt="DeepSeek Harness plugin">
 
 > **A DeepSeek Harness (DSH) web client plugin: a complete workspace grouping manager.**
@@ -244,8 +244,8 @@ Artifact contract (mirrors the official client packages):
 - `lib/index.js` — host half (ESM; reads the sidecar + `/workspace-groups/config` route;
   js-yaml inlined, no runtime dependencies)
 - `lib/client.js` — browser half (`window.__ModuleLoader__.load({id, factory})`; only
-  requires platform seeds: react / react/jsx-runtime / @deepseek-ai/dsh-client-runtime/client /
-  @deepseek-ai/dsh-client-ui-primitives; cross-plugin value imports are rejected at build
+  requires platform seeds: react / react/jsx-runtime / @deepseek-ai/dsh-client-store /
+  @deepseek-ai/dsh-client-ui-primitives/client; cross-plugin value imports are rejected at build
   time by the purity gate)
 - `lib/types/**` — declaration files
 
