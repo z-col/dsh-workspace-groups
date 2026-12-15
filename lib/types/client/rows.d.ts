@@ -9,8 +9,8 @@
  * The payload is a custom dataTransfer type so only in-plugin drags land.
  */
 import { type DragEvent } from 'react';
-import { type StateDotState } from '@deepseek-ai/dsh-client-ui-primitives';
-import type { TranslateNS } from '@deepseek-ai/dsh-client-ui-slots';
+import { type StateDotState } from '@deepseek-ai/dsh-client-ui-primitives/client';
+import type { TranslateNS } from '@deepseek-ai/dsh-client-ui-slots/client';
 import type { CategoryNode, SessionNode, WorkspaceGroupNode } from './tree.ts';
 type T = TranslateNS<'workspaceGroups'>;
 /** dataTransfer type carrying the dragged workspace id (in-plugin drags only). */
